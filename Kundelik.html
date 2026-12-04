@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Космический трекер успеваемости</title>
+    <!-- Подключаем Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Подключаем шрифт Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b0f19;
+            background-image: 
+                radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.08) 0%, transparent 35%),
+                radial-gradient(circle at 85% 75%, rgba(139, 92, 246, 0.1) 0%, transparent 40%),
+                radial-gradient(1px 1px at 20px 30px, #ffffff, rgba(0,0,0,0)),
+                radial-gradient(1px 1px at 40px 70px, rgba(255,255,255,0.7), rgba(0,0,0,0)),
+                radial-gradient(1.5px 1.5px at 90px 40px, rgba(167, 139, 250, 0.8), rgba(0,0,0,0)),
+                radial-gradient(1px 1px at 160px 120px, rgba(255,255,255,0.6), rgba(0,0,0,0));
+            background-size: 100% 100%, 100% 100%, 200px 200px, 240px 240px, 300px 300px, 260px 260px;
+            color: #f1f5f9;
+            min-height: 100vh;
+        }
+
+        /* Плавные анимации для звёзд */
+        .star-btn {
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease, filter 0.2s ease;
+        }
+        .star-btn:hover {
+            transform: scale(1.18);
+        }
+        .star-btn:active {
+            transform: scale(0.9);
+        }
+        .star-active-green {
+            filter: drop-shadow(0 0 8px rgba(34, 197, 94, 0.65));
+        }
+        .star-active-yellow {
+            filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.65));
+        }
+        .star-active-red {
+            filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.65));
+        }
+        .star-inactive {
+            opacity: 0.22;
+            filter: grayscale(80%);
+        }
+        .star-inactive:hover {
+            opacity: 0.6;
+            filter: grayscale(20%);
+        }
+
+        /* Кастомный скроллбар для таблицы на мобильных */
+        .table-scroll::-webkit-scrollbar {
+            height: 8px;
+        }
+        .table-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 9999px;
+        }
+        .table-scroll::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.5);
+            border-radius: 9999px;
+        }
+        .table-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(99, 102, 241, 0.8);
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-indigo-500 selection:text-white pb-16">
+
+    <!-- Уведомление (Toast) вместо alert() -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Главный контейнер -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10">
+
+        <!-- Шапка и панель управления -->
+        <header class="bg-slate-900/80 backdrop-blur-xl border border-slate-800/90 rounded-3xl p-5 sm:p-7 shadow-2xl mb-6">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+                <div>
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-xs font-semibold tracking-wide uppercase mb-2.5">
+                        <span>🪐</span> Математика • Физика • Астрономия
+                    </div>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+                        Трекер успеваемости и звёздочек
+                    </h1>
+                    <p class="text-slate-400 text-sm sm:text-base mt-1">
+                        Прогресс выполнения домашних заданий по неделям
+                    </p>
+                </div>
+
+                <!-- Кнопки действий -->
+                <div class="flex flex-wrap items-center gap-3">
+                    <!-- Переключатель режима -->
+                    <button id="toggle-mode-btn" onclick="handleModeToggle()" 
+                        class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl font-semibold text-sm transition-all shadow-lg cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+                        <span id="mode-icon">👀</span>
+                        <span id="mode-label">Просмотр для учеников</span>
+                    </button>
+
+                    <!-- Кнопка поделиться ссылкой -->
+                    <button onclick="shareCurrentState()" 
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl font-semibold text-sm bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-lg shadow-indigo-500/25 transition-all cursor-pointer active:scale-95">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+                        </svg>
+                        <span>Поделиться ссылкой</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Инфо-баннер при открытии по чужой ссылке -->
+            <div id="shared-link-banner" class="hidden mt-5 p-3.5 rounded-2xl bg-sky-500/10 border border-sky-400/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-sky-200">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-lg">✨</span>
+                    <span>Вы просматриваете актуальную таблицу по ссылке от преподавателя.</span>
+                </div>
+                <button onclick="adoptSharedData()" class="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-100 font-medium text-xs transition cursor-pointer">
+                    Сохранить эту версию себе
+                </button>
+            </div>
+
+            <!-- Легенда звёздочек -->
+            <div class="mt-6 pt-5 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="flex items-center gap-3 bg-slate-950/60 border border-emerald-500/20 rounded-2xl px-4 py-3">
+                    <div class="flex-shrink-0 w-9 h-9 rounded-xl bg-emerald-500/15 flex items-center justify-center">
+                        <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="text-sm font-bold text-emerald-300">Зелёная звезда</div>
+                        <div class="text-xs text-slate-400">Всё решено правильно</div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3 bg-slate-950/60 border border-amber-400/20 rounded-2xl px-4 py-3">
+                    <div class="flex-shrink-0 w-9 h-9 rounded-xl bg-amber-400/15 flex items-center justify-center">
+                        <svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="text-sm font-bold text-amber-300">Жёлтая звезда</div>
+                        <div class="text-xs text-slate-400">Очень быстро сделали ДЗ</div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3 bg-slate-950/60 border border-rose-500/20 rounded-2xl px-4 py-3">
+                    <div class="flex-shrink-0 w-9 h-9 rounded-xl bg-rose-500/15 flex items-center justify-center">
+                        <svg class="w-5 h-5 text-rose-400" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="text-sm font-bold text-rose-300">Красная звезда</div>
+                        <div class="text-xs text-slate-400">Выполнено без ошибок</div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Панель инструментов преподавателя (видна только в режиме редактирования) -->
+        <section id="teacher-toolbar" class="hidden mb-6 bg-indigo-950/40 backdrop-blur-md border border-indigo-500/30 rounded-3xl p-4 sm:p-5 shadow-xl">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-3 w-3 relative">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+                    </span>
+                    <div>
+                        <h2 class="text-sm font-bold text-white">Режим преподавателя активен</h2>
+                        <p class="text-xs text-indigo-200/80">Кликайте по звёздам в ячейках, добавляйте заметки и нажмите «Поделиться ссылкой» для отправки ученикам.</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button onclick="openAddStudentModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-200 text-xs sm:text-sm font-semibold transition cursor-pointer">
+                        <span>+ Добавить ученика</span>
+                    </button>
+                    <button onclick="addWeek()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/30 text-violet-200 text-xs sm:text-sm font-semibold transition cursor-pointer">
+                        <span>+ Добавить неделю</span>
+                    </button>
+                    <button onclick="openResetModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 text-xs font-medium transition cursor-pointer" title="Сбросить к начальным данным">
+                        <span>Сброс</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Основная таблица -->
+        <main class="bg-slate-900/80 backdrop-blur-xl border border-slate-800/90 rounded-3xl shadow-2xl overflow-hidden mb-8">
+            <div class="overflow-x-auto table-scroll">
+                <table class="w-full border-collapse text-left">
+                    <thead>
+                        <tr id="table-header-row" class="bg-slate-950/90 border-b border-slate-800 text-slate-300 text-xs sm:text-sm uppercase tracking-wider">
+                            <!-- Заголовки генерируются JS -->
+                        </tr>
+                    </thead>
+                    <tbody id="table-body" class="divide-y divide-slate-800/70">
+                        <!-- Строки учеников генерируются JS -->
+                    </tbody>
+                </table>
+            </div>
+        </main>
+
+        <!-- Мини-статистика и рейтинг группы -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Лидеры по звёздам -->
+            <div class="lg:col-span-2 bg-slate-900/80 backdrop-blur-xl border border-slate-800/90 rounded-3xl p-5 sm:p-6 shadow-xl">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                        <span>🏆</span> Рейтинг звёздочек группы
+                    </h3>
+                    <span class="text-xs text-slate-400">Общий зачёт</span>
+                </div>
+                <div id="leaderboard-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- Карточки рейтинга генерируются JS -->
+                </div>
+            </div>
+
+            <!-- Сводка по цветам звёзд -->
+            <div class="bg-slate-900/80 backdrop-blur-xl border border-slate-800/90 rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col justify-between">
+                <div>
+                    <h3 class="text-base sm:text-lg font-bold text-white flex items-center gap-2 mb-4">
+                        <span>📊</span> Копилка группы
+                    </h3>
+                    <div id="group-stats" class="space-y-3">
+                        <!-- Статистика по типам звёзд -->
+                    </div>
+                </div>
+                <div class="mt-5 pt-4 border-t border-slate-800/80 text-xs text-slate-400 flex items-center justify-between">
+                    <span>Всего собрано звёзд:</span>
+                    <span id="total-group-stars" class="text-base font-extrabold text-indigo-400">0</span>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: Вход в режим преподавателя (PIN-код) -->
+    <div id="pin-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-sm w-full p-6 shadow-2xl">
+            <div class="text-center mb-5">
+                <div class="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center mx-auto mb-3 text-2xl">
+                    🔐
+                </div>
+                <h3 class="text-lg font-bold text-white">Режим преподавателя</h3>
+                <p class="text-xs text-slate-400 mt-1">
+                    Введите 4-значный PIN-код доступа для редактирования оценок и заметок.
+                </p>
+            </div>
+            <form onsubmit="submitPin(event)" class="space-y-4">
+                <input id="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" 
+                    class="w-full text-center text-2xl tracking-[0.4em] font-bold bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-2xl py-3 text-white">
+                <p id="pin-error" class="hidden text-xs text-rose-400 text-center">Неверный PIN-код. Доступ запрещён.</p>
+                <div class="flex gap-2.5 pt-1">
+                    <button type="button" onclick="closeModal('pin-modal')" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold transition cursor-pointer">
+                        Отмена
+                    </button>
+                    <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition cursor-pointer">
+                        Войти
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: Редактирование заметки / статуса в ячейке -->
+    <div id="note-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 shadow-2xl">
+            <h3 class="text-lg font-bold text-white mb-1">Заметка в ячейке</h3>
+            <p id="note-modal-subtitle" class="text-xs text-slate-400 mb-4">Ученик • Неделя</p>
+            
+            <form onsubmit="saveCellNote(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1.5">Текст заметки или статуса</label>
+                    <input id="note-input" type="text" maxlength="60" placeholder="Например: начнет со след недели" 
+                        class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-2xl px-4 py-2.5 text-sm text-white">
+                </div>
+
+                <!-- Быстрые шаблоны заметок -->
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="setQuickNote('начнет со след недели')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 transition cursor-pointer">
+                        начнет со след недели
+                    </button>
+                    <button type="button" onclick="setQuickNote('ДЗ в процессе')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 transition cursor-pointer">
+                        ДЗ в процессе
+                    </button>
+                    <button type="button" onclick="setQuickNote('')" class="px-2.5 py-1 rounded-lg bg-rose-950/50 hover:bg-rose-900/60 text-xs text-rose-300 transition cursor-pointer">
+                        Очистить текст
+                    </button>
+                </div>
+
+                <div class="flex gap-2.5 pt-2">
+                    <button type="button" onclick="closeModal('note-modal')" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold transition cursor-pointer">
+                        Отмена
+                    </button>
+                    <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition cursor-pointer">
+                        Сохранить
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: Добавление нового ученика -->
+    <div id="student-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-sm w-full p-6 shadow-2xl">
+            <h3 class="text-lg font-bold text-white mb-1">Новый ученик</h3>
+            <p class="text-xs text-slate-400 mb-4">Имя автоматически встанет в алфавитном порядке.</p>
+            
+            <form onsubmit="addStudent(event)" class="space-y-4">
+                <input id="new-student-name" type="text" required maxlength="30" placeholder="Введите имя..." 
+                    class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-2xl px-4 py-2.5 text-sm text-white">
+                <div class="flex gap-2.5">
+                    <button type="button" onclick="closeModal('student-modal')" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold transition cursor-pointer">
+                        Отмена
+                    </button>
+                    <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition cursor-pointer">
+                        Добавить
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: Подтверждение сброса -->
+    <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-sm w-full p-6 shadow-2xl text-center">
+            <div class="w-12 h-12 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-3 text-2xl">
+                ⚠️
+            </div>
+            <h3 class="text-lg font-bold text-white">Сбросить таблицу?</h3>
+            <p class="text-xs text-slate-400 mt-1 mb-5">
+                Все текущие изменения вернутся к исходному состоянию (4 недели, 6 участников, 3 звезды у Ерке и заметка у Кайроша).
+            </p>
+            <div class="flex gap-2.5">
+                <button type="button" onclick="closeModal('reset-modal')" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold transition cursor-pointer">
+                    Отмена
+                </button>
+                <button type="button" onclick="confirmReset()" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold transition cursor-pointer">
+                    Да, сбросить
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Ключ для localStorage и PIN-код преподавателя
+        const STORAGE_KEY = 'astro_math_tracker_v1';
+        const TEACHER_PIN = '4400';
+
+        // Начальные данные по умолчанию (строго по алфавиту)
+        function getDefaultState() {
+            return {
+                weeksCount: 4,
+                students: [
+                    {
+                        id: 'st_1',
+                        name: 'Данэль',
+                        weeks: {
+                            1: { g: false, y: false, r: false, note: '' },
+                            2: { g: false, y: false, r: false, note: '' },
+                            3: { g: false, y: false, r: false, note: '' },
+                            4: { g: false, y: false, r: false, note: '' }
+                        }
+                    },
+                    {
+                        id: 'st_2',
+                        name: 'Ерке',
+                        weeks: {
+                            1: { g: true, y: true, r: true, note: '' },
+                            2: { g: false, y: false, r: false, note: '' },
+                            3: { g: false, y: false, r: false, note: '' },
+                            4: { g: false, y: false, r: false, note: '' }
+                        }
+                    },
+                    {
+                        id: 'st_3',
+                        name: 'Кайрош',
+                        weeks: {
+                            1: { g: false, y: false, r: false, note: 'начнет со след недели' },
+                            2: { g: false, y: false, r: false, note: '' },
+                            3: { g: false, y: false, r: false, note: '' },
+                            4: { g: false, y: false, r: false, note: '' }
+                        }
+                    },
+                    {
+                        id: 'st_4',
+                        name: 'Мурла',
+                        weeks: {
+                            1: { g: false, y: false, r: false, note: '' },
+                            2: { g: false, y: false, r: false, note: '' },
+                            3: { g: false, y: false, r: false, note: '' },
+                            4: { g: false, y: false, r: false, note: '' }
+                        }
+                    },
+                    {
+                        id: 'st_5',
+                        name: 'Чучу',
+                        weeks: {
+                            1: { g: false, y: false, r: false, note: '' },
+                            2: { g: false, y: false, r: false, note: '' },
+                            3: { g: false, y: false, r: false, note: '' },
+                            4: { g: false, y: false, r: false, note: '' }
+                        }
+                    },
+                    {
+                        id: 'st_6',
+                        name: 'Эмир',
+                        weeks: {
+                            1: { g: false, y: false, r: false, note: '' },
+                            2: { g: false, y: false, r: false, note: '' },
+                            3: { g: false, y: false, r: false, note: '' },
+                            4: { g: false, y: false, r: false, note: '' }
+                        }
+                    }
+                ]
+            };
+        }
+
+        // Состояние приложения
+        let appState = getDefaultState();
+        let isTeacherMode = false;
+        let isViewingSharedHash = false;
+        let activeNoteTarget = null; // { studentId, weekNum }
+
+        // Кодирование и декодирование UTF-8 в Base64 для компактного URL-хэша
+        function encodeStateToHash(stateObj) {
+            try {
+                // Компактная сериализация для короткой ссылки
+                const compact = {
+                    w: stateObj.weeksCount,
+                    s: stateObj.students.map(st => {
+                        const compactWeeks = {};
+                        for (let w = 1; w <= stateObj.weeksCount; w++) {
+                            const cell = st.weeks[w];
+                            if (cell && (cell.g || cell.y || cell.r || cell.note)) {
+                                compactWeeks[w] = [
+                                    cell.g ? 1 : 0,
+                                    cell.y ? 1 : 0,
+                                    cell.r ? 1 : 0,
+                                    cell.note || ''
+                                ];
+                            }
+                        }
+                        return [st.name, compactWeeks];
+                    })
+                };
+                const jsonStr = JSON.stringify(compact);
+                const bytes = new TextEncoder().encode(jsonStr);
+                let binString = '';
+                bytes.forEach(b => binString += String.fromCharCode(b));
+                return btoa(binString).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            } catch (e) {
+                console.error('Ошибка кодирования состояния:', e);
+                return '';
+            }
+        }
+
+        function decodeStateFromHash(hashStr) {
+            try {
+                let base64 = hashStr.replace(/-/g, '+').replace(/_/g, '/');
+                while (base64.length % 4) base64 += '=';
+                const binString = atob(base64);
+                const bytes = new Uint8Array(binString.length);
+                for (let i = 0; i < binString.length; i++) {
+                    bytes[i] = binString.charCodeAt(i);
+                }
+                const jsonStr = new TextDecoder().decode(bytes);
+                const parsed = JSON.parse(jsonStr);
+
+                if (!parsed || typeof parsed.w !== 'number' || !Array.isArray(parsed.s)) {
+                    return null;
+                }
+
+                const weeksCount = Math.max(1, Math.min(52, parsed.w));
+                const students = parsed.s.map((item, idx) => {
+                    const name = String(item[0] || `Ученик ${idx + 1}`);
+                    const rawWeeks = item[1] || {};
+                    const weeks = {};
+                    for (let w = 1; w <= weeksCount; w++) {
+                        const arr = rawWeeks[w];
+                        if (Array.isArray(arr)) {
+                            weeks[w] = {
+                                g: Boolean(arr[0]),
+                                y: Boolean(arr[1]),
+                                r: Boolean(arr[2]),
+                                note: String(arr[3] || '')
+                            };
+                        } else {
+                            weeks[w] = { g: false, y: false, r: false, note: '' };
+                        }
+                    }
+                    return {
+                        id: 'st_' + idx + '_' + Math.random().toString(36).slice(2, 6),
+                        name,
+                        weeks
+                    };
+                });
+
+                return { weeksCount, students };
+            } catch (e) {
+                console.error('Ошибка декодирования URL:', e);
+                return null;
+            }
+        }
+
+        // Инициализация данных при загрузке
+        function loadInitialState() {
+            const hash = window.location.hash;
+            if (hash && hash.startsWith('#data=')) {
+                const encoded = hash.slice(6);
+                const decoded = decodeStateFromHash(encoded);
+                if (decoded) {
+                    appState = decoded;
+                    isViewingSharedHash = true;
+                    document.getElementById('shared-link-banner').classList.remove('hidden');
+                    sortStudentsAlphabetically();
+                    return;
+                }
+            }
+
+            // Иначе пробуем загрузить из localStorage
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (parsed && parsed.students && parsed.weeksCount) {
+                        appState = parsed;
+                        sortStudentsAlphabetically();
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.warn('Не удалось прочитать localStorage:', e);
+            }
+
+            appState = getDefaultState();
+            sortStudentsAlphabetically();
+        }
+
+        // Сохранение в localStorage и обновление URL-хэша при редактировании
+        function persistState() {
+            sortStudentsAlphabetically();
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                console.warn('Ошибка сохранения в localStorage:', e);
+            }
+
+            // Обновляем хэш в адресной строке без перезагрузки страницы
+            const encoded = encodeStateToHash(appState);
+            if (encoded) {
+                history.replaceState(null, '', '#data=' + encoded);
+            }
+        }
+
+        // Сохранить открытую по ссылке версию в свой localStorage
+        function adoptSharedData() {
+            isViewingSharedHash = false;
+            document.getElementById('shared-link-banner').classList.add('hidden');
+            persistState();
+            showToast('Таблица сохранена на вашем устройстве!', 'success');
+        }
+
+        // Сортировка участников по русскому алфавиту
+        function sortStudentsAlphabetically() {
+            appState.students.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+        }
+
+        // Подсчёт звёзд одного ученика
+        function getStudentStarCounts(student) {
+            let green = 0, yellow = 0, red = 0;
+            for (let w = 1; w <= appState.weeksCount; w++) {
+                const cell = student.weeks[w];
+                if (cell) {
+                    if (cell.g) green++;
+                    if (cell.y) yellow++;
+                    if (cell.r) red++;
+                }
+            }
+            return { green, yellow, red, total: green + yellow + red };
+        }
+
+        // SVG иконка звезды
+        function createStarSVG(type, active, interactive) {
+            const colorMap = {
+                g: { fill: '#22c55e', activeClass: 'star-active-green', title: 'Зелёная звезда: всё решено правильно' },
+                y: { fill: '#facc15', activeClass: 'star-active-yellow', title: 'Жёлтая звезда: очень быстро сделали ДЗ' },
+                r: { fill: '#ef4444', activeClass: 'star-active-red', title: 'Красная звезда: без ошибок' }
+            };
+            const cfg = colorMap[type];
+            const stateClass = active ? cfg.activeClass : 'star-inactive';
+            const cursorClass = interactive ? 'cursor-pointer star-btn' : 'cursor-default';
+
+            return `
+                <svg class="w-6 h-6 sm:w-7 sm:h-7 ${stateClass} ${cursorClass}" 
+                     viewBox="0 0 24 24" 
+                     fill="${active ? cfg.fill : '#64748b'}"
+                     aria-label="${cfg.title}">
+                    <title>${cfg.title}</title>
+                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                </svg>
+            `;
+        }
+
+        // Рендеринг всей таблицы и статистики
+        function renderAll() {
+            renderTable();
+            renderStatsAndLeaderboard();
+            updateModeUI();
+        }
+
+        function renderTable() {
+            const headerRow = document.getElementById('table-header-row');
+            const tbody = document.getElementById('table-body');
+
+            // 1. Заголовки колонок
+            let headerHTML = `
+                <th class="sticky left-0 z-20 bg-slate-950 px-4 sm:px-6 py-4 font-bold text-slate-200 min-w-[140px] sm:min-w-[170px] border-r border-slate-800/80">
+                    Ученик
+                </th>
+            `;
+
+            for (let w = 1; w <= appState.weeksCount; w++) {
+                headerHTML += `
+                    <th class="px-3 py-4 text-center font-bold text-slate-200 min-w-[155px] sm:min-w-[175px]">
+                        <div class="inline-flex items-center justify-center gap-1.5">
+                            <span>Неделя ${w}</span>
+                            ${isTeacherMode && appState.weeksCount > 1 && w === appState.weeksCount ? `
+                                <button onclick="removeLastWeek()" class="text-slate-500 hover:text-rose-400 transition ml-1 cursor-pointer" title="Удалить последнюю неделю">
+                                    ✕
+                                </button>
+                            ` : ''}
+                        </div>
+                    </th>
+                `;
+            }
+
+            headerHTML += `
+                <th class="px-4 py-4 text-center font-bold text-indigo-300 min-w-[100px] bg-slate-950/95 border-l border-slate-800/80">
+                    Итого ⭐
+                </th>
+            `;
+            headerRow.innerHTML = headerHTML;
+
+            // 2. Строки учеников
+            let bodyHTML = '';
+            appState.students.forEach((student, index) => {
+                const counts = getStudentStarCounts(student);
+                const rowBg = index % 2 === 0 ? 'bg-slate-900/40' : 'bg-slate-900/80';
+
+                let rowHTML = `
+                    <tr class="${rowBg} hover:bg-slate-800/40 transition-colors group">
+                        <td class="sticky left-0 z-10 bg-slate-900/95 backdrop-blur-md px-4 sm:px-6 py-4 font-semibold text-white border-r border-slate-800/80">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="w-6 h-6 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs flex items-center justify-center font-bold">
+                                        ${student.name.charAt(0).toUpperCase()}
+                                    </span>
+                                    <span class="text-sm sm:text-base">${escapeHTML(student.name)}</span>
+                                </div>
+                                ${isTeacherMode ? `
+                                    <button onclick="removeStudent('${student.id}')" class="opacity-60 hover:opacity-100 text-slate-500 hover:text-rose-400 text-xs p-1 rounded transition cursor-pointer" title="Удалить ученика">
+                                        ✕
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </td>
+                `;
+
+                for (let w = 1; w <= appState.weeksCount; w++) {
+                    if (!student.weeks[w]) {
+                        student.weeks[w] = { g: false, y: false, r: false, note: '' };
+                    }
+                    const cell = student.weeks[w];
+                    const hasStars = cell.g || cell.y || cell.r;
+                    const hasNote = cell.note && cell.note.trim().length > 0;
+
+                    rowHTML += `<td class="px-3 py-3.5 text-center align-middle">`;
+
+                    if (isTeacherMode) {
+                        // В режиме преподавателя всегда показываем кликабельные звёзды + кнопку заметки
+                        rowHTML += `
+                            <div class="flex flex-col items-center justify-center gap-1.5">
+                                <div class="inline-flex items-center gap-1.5 bg-slate-950/60 px-2.5 py-1.5 rounded-2xl border border-slate-800/90">
+                                    <button type="button" onclick="toggleStar('${student.id}', ${w}, 'g')" class="focus:outline-none">
+                                        ${createStarSVG('g', cell.g, true)}
+                                    </button>
+                                    <button type="button" onclick="toggleStar('${student.id}', ${w}, 'y')" class="focus:outline-none">
+                                        ${createStarSVG('y', cell.y, true)}
+                                    </button>
+                                    <button type="button" onclick="toggleStar('${student.id}', ${w}, 'r')" class="focus:outline-none">
+                                        ${createStarSVG('r', cell.r, true)}
+                                    </button>
+                                </div>
+                                <button type="button" onclick="openNoteModal('${student.id}', ${w})" 
+                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] transition cursor-pointer ${hasNote ? 'bg-amber-500/15 text-amber-200 border border-amber-400/30' : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800'}">
+                                    <span>✎</span>
+                                    <span class="max-w-[130px] truncate">${hasNote ? escapeHTML(cell.note) : 'заметка'}</span>
+                                </button>
+                            </div>
+                        `;
+                    } else {
+                        // В режиме просмотра для учеников показываем только активные звёзды и/или статус
+                        if (hasStars || hasNote) {
+                            rowHTML += `<div class="flex flex-col items-center justify-center gap-1.5">`;
+                            if (hasStars) {
+                                rowHTML += `<div class="inline-flex items-center justify-center gap-1.5">`;
+                                if (cell.g) rowHTML += createStarSVG('g', true, false);
+                                if (cell.y) rowHTML += createStarSVG('y', true, false);
+                                if (cell.r) rowHTML += createStarSVG('r', true, false);
+                                rowHTML += `</div>`;
+                            }
+                            if (hasNote) {
+                                rowHTML += `
+                                    <span class="inline-block px-2.5 py-1 rounded-xl bg-slate-800/90 border border-slate-700/80 text-slate-300 italic text-xs leading-snug">
+                                        ${escapeHTML(cell.note)}
+                                    </span>
+                                `;
+                            }
+                            rowHTML += `</div>`;
+                        } else {
+                            rowHTML += `<span class="text-slate-700 text-xs select-none">—</span>`;
+                        }
+                    }
+
+                    rowHTML += `</td>`;
+                }
+
+                // Колонка итоговых звёзд ученика
+                rowHTML += `
+                    <td class="px-4 py-3.5 text-center border-l border-slate-800/80">
+                        <div class="inline-flex items-center justify-center gap-1 px-3 py-1 rounded-full ${counts.total > 0 ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-400/30' : 'bg-slate-800/50 text-slate-500'} font-bold text-sm">
+                            <span>${counts.total}</span>
+                            <span class="text-xs">⭐</span>
+                        </div>
+                    </td>
+                </tr>
+                `;
+
+                bodyHTML += rowHTML;
+            });
+
+            tbody.innerHTML = bodyHTML;
+        }
+
+        // Рендер рейтинга и статистики
+        function renderStatsAndLeaderboard() {
+            const leaderboardEl = document.getElementById('leaderboard-list');
+            const groupStatsEl = document.getElementById('group-stats');
+            const totalGroupStarsEl = document.getElementById('total-group-stars');
+
+            let totalG = 0, totalY = 0, totalR = 0;
+
+            const ranked = appState.students.map(st => {
+                const c = getStudentStarCounts(st);
+                totalG += c.green;
+                totalY += c.yellow;
+                totalR += c.red;
+                return { name: st.name, ...c };
+            }).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, 'ru'));
+
+            leaderboardEl.innerHTML = ranked.map((st, idx) => {
+                const medal = idx === 0 && st.total > 0 ? '🥇' : idx === 1 && st.total > 0 ? '🥈' : idx === 2 && st.total > 0 ? '🥉' : '🚀';
+                return `
+                    <div class="flex items-center justify-between bg-slate-950/60 border border-slate-800/80 rounded-2xl px-4 py-3">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="text-base">${medal}</span>
+                            <span class="font-semibold text-sm text-slate-200 truncate">${escapeHTML(st.name)}</span>
+                        </div>
+                        <div class="flex items-center gap-2 flex-shrink-0">
+                            <div class="flex items-center gap-1 text-[11px] text-slate-400">
+                                <span class="text-emerald-400 font-semibold">${st.green}</span>•
+                                <span class="text-amber-400 font-semibold">${st.yellow}</span>•
+                                <span class="text-rose-400 font-semibold">${st.red}</span>
+                            </div>
+                            <span class="px-2.5 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 font-bold text-xs">
+                                ${st.total} ⭐
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            groupStatsEl.innerHTML = `
+                <div class="flex items-center justify-between text-sm">
+                    <span class="flex items-center gap-2 text-slate-300">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> Всё правильно
+                    </span>
+                    <span class="font-bold text-emerald-300">${totalG}</span>
+                </div>
+                <div class="flex items-center justify-between text-sm">
+                    <span class="flex items-center gap-2 text-slate-300">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Очень быстро
+                    </span>
+                    <span class="font-bold text-amber-300">${totalY}</span>
+                </div>
+                <div class="flex items-center justify-between text-sm">
+                    <span class="flex items-center gap-2 text-slate-300">
+                        <span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span> Без ошибок
+                    </span>
+                    <span class="font-bold text-rose-300">${totalR}</span>
+                </div>
+            `;
+
+            totalGroupStarsEl.textContent = (totalG + totalY + totalR) + ' ⭐';
+        }
+
+        // Переключение режима преподавателя / просмотра
+        function handleModeToggle() {
+            if (isTeacherMode) {
+                isTeacherMode = false;
+                renderAll();
+                showToast('Переключено в режим просмотра для учеников', 'info');
+            } else {
+                document.getElementById('pin-input').value = '';
+                document.getElementById('pin-error').classList.add('hidden');
+                openModal('pin-modal');
+                setTimeout(() => document.getElementById('pin-input').focus(), 100);
+            }
+        }
+
+        function submitPin(e) {
+            e.preventDefault();
+            const val = document.getElementById('pin-input').value.trim();
+            if (val === TEACHER_PIN) {
+                isTeacherMode = true;
+                closeModal('pin-modal');
+                renderAll();
+                showToast('Режим преподавателя включён! Можно ставить звёздочки.', 'success');
+            } else {
+                document.getElementById('pin-error').classList.remove('hidden');
+            }
+        }
+
+        function updateModeUI() {
+            const btn = document.getElementById('toggle-mode-btn');
+            const icon = document.getElementById('mode-icon');
+            const label = document.getElementById('mode-label');
+            const toolbar = document.getElementById('teacher-toolbar');
+
+            if (isTeacherMode) {
+                btn.className = 'inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl font-semibold text-sm transition-all shadow-lg cursor-pointer bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-200 border border-emerald-500/40';
+                icon.textContent = '👩‍🏫';
+                label.textContent = 'Режим преподавателя (Вкл)';
+                toolbar.classList.remove('hidden');
+            } else {
+                btn.className = 'inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl font-semibold text-sm transition-all shadow-lg cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700';
+                icon.textContent = '👀';
+                label.textContent = 'Режим преподавателя';
+                toolbar.classList.add('hidden');
+            }
+        }
+
+        // Действия преподавателя: переключение звёзд
+        function toggleStar(studentId, weekNum, colorKey) {
+            if (!isTeacherMode) return;
+            const student = appState.students.find(s => s.id === studentId);
+            if (!student) return;
+            if (!student.weeks[weekNum]) {
+                student.weeks[weekNum] = { g: false, y: false, r: false, note: '' };
+            }
+            student.weeks[weekNum][colorKey] = !student.weeks[weekNum][colorKey];
+            persistState();
+            renderAll();
+        }
+
+        // Заметки в ячейках
+        function openNoteModal(studentId, weekNum) {
+            if (!isTeacherMode) return;
+            const student = appState.students.find(s => s.id === studentId);
+            if (!student) return;
+            activeNoteTarget = { studentId, weekNum };
+            const currentNote = (student.weeks[weekNum] && student.weeks[weekNum].note) || '';
+            document.getElementById('note-modal-subtitle').textContent = `${student.name} • Неделя ${weekNum}`;
+            document.getElementById('note-input').value = currentNote;
+            openModal('note-modal');
+            setTimeout(() => document.getElementById('note-input').focus(), 100);
+        }
+
+        function setQuickNote(text) {
+            document.getElementById('note-input').value = text;
+        }
+
+        function saveCellNote(e) {
+            e.preventDefault();
+            if (!activeNoteTarget) return;
+            const { studentId, weekNum } = activeNoteTarget;
+            const student = appState.students.find(s => s.id === studentId);
+            if (student) {
+                if (!student.weeks[weekNum]) {
+                    student.weeks[weekNum] = { g: false, y: false, r: false, note: '' };
+                }
+                student.weeks[weekNum].note = document.getElementById('note-input').value.trim();
+                persistState();
+                renderAll();
+            }
+            closeModal('note-modal');
+            showToast('Заметка обновлена', 'success');
+        }
+
+        // Добавление / удаление недели
+        function addWeek() {
+            if (!isTeacherMode) return;
+            appState.weeksCount += 1;
+            const newWeek = appState.weeksCount;
+            appState.students.forEach(st => {
+                st.weeks[newWeek] = { g: false, y: false, r: false, note: '' };
+            });
+            persistState();
+            renderAll();
+            showToast(`Добавлена Неделя ${newWeek}`, 'success');
+        }
+
+        function removeLastWeek() {
+            if (!isTeacherMode || appState.weeksCount <= 1) return;
+            const removedWeek = appState.weeksCount;
+            appState.students.forEach(st => {
+                delete st.weeks[removedWeek];
+            });
+            appState.weeksCount -= 1;
+            persistState();
+            renderAll();
+            showToast(`Неделя ${removedWeek} удалена`, 'info');
+        }
+
+        // Добавление / удаление ученика
+        function openAddStudentModal() {
+            if (!isTeacherMode) return;
+            document.getElementById('new-student-name').value = '';
+            openModal('student-modal');
+            setTimeout(() => document.getElementById('new-student-name').focus(), 100);
+        }
+
+        function addStudent(e) {
+            e.preventDefault();
+            const rawName = document.getElementById('new-student-name').value.trim();
+            if (!rawName) return;
+
+            const weeks = {};
+            for (let w = 1; w <= appState.weeksCount; w++) {
+                weeks[w] = { g: false, y: false, r: false, note: '' };
+            }
+
+            appState.students.push({
+                id: 'st_' + Date.now(),
+                name: rawName,
+                weeks
+            });
+
+            persistState();
+            renderAll();
+            closeModal('student-modal');
+            showToast(`Ученик «${rawName}» добавлен по алфавиту!`, 'success');
+        }
+
+        function removeStudent(studentId) {
+            if (!isTeacherMode) return;
+            const st = appState.students.find(s => s.id === studentId);
+            if (!st) return;
+            appState.students = appState.students.filter(s => s.id !== studentId);
+            persistState();
+            renderAll();
+            showToast(`Ученик «${st.name}» удалён из списка`, 'info');
+        }
+
+        // Сброс к исходному состоянию
+        function openResetModal() {
+            openModal('reset-modal');
+        }
+
+        function confirmReset() {
+            appState = getDefaultState();
+            persistState();
+            renderAll();
+            closeModal('reset-modal');
+            showToast('Таблица сброшена к исходным настройкам', 'info');
+        }
+
+        // Поделиться ссылкой с текущим состоянием в URL-хэше
+        function shareCurrentState() {
+            const encoded = encodeStateToHash(appState);
+            const baseUrl = window.location.href.split('#')[0];
+            const shareUrl = `${baseUrl}#data=${encoded}`;
+            history.replaceState(null, '', '#data=' + encoded);
+
+            // Копируем в буфер обмена надёжным методом с fallback
+            copyTextToClipboard(shareUrl);
+        }
+
+        function copyTextToClipboard(text) {
+            const textArea = document.createElement('textarea');
+            textArea.value = text;
+            textArea.style.position = 'fixed';
+            textArea.style.left = '-9999px';
+            textArea.style.top = '0';
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+
+            let copied = false;
+            try {
+                copied = document.execCommand('copy');
+            } catch (err) {
+                copied = false;
+            }
+            document.body.removeChild(textArea);
+
+            if (copied) {
+                showToast('Ссылка с актуальными звёздочками скопирована! Отправьте её в чат группы.', 'success');
+            } else if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text)
+                    .then(() => showToast('Ссылка с актуальными звёздочками скопирована!', 'success'))
+                    .catch(() => showToast('Скопируйте ссылку из адресной строки браузера.', 'info'));
+            } else {
+                showToast('Скопируйте ссылку из адресной строки браузера.', 'info');
+            }
+        }
+
+        // Управление модальными окнами
+        function openModal(id) {
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        // Всплывающие уведомления
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100',
+                info: 'bg-slate-900/95 border-indigo-500/50 text-slate-100'
+            };
+            const icon = type === 'success' ? '✅' : '✨';
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl border shadow-2xl backdrop-blur-md text-xs sm:text-sm font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<span>${icon}</span><span>${escapeHTML(message)}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // Экранирование HTML
+        function escapeHTML(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // Запуск при загрузке страницы
+        window.addEventListener('DOMContentLoaded', () => {
+            loadInitialState();
+            renderAll();
+        });
+
+        // Реакция на изменение хэша вручную
+        window.addEventListener('hashchange', () => {
+            if (!isTeacherMode) {
+                loadInitialState();
+                renderAll();
+            }
+        });
+    </script>
+</body>
+</html>
